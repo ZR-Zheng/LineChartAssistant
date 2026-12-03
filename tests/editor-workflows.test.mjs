@@ -227,11 +227,11 @@ test('axis toolbars expose label fonts, sizes and formatting while geometry stay
   const verticalToolbar = renderToStaticMarkup(createElement(AxisSelectionToolbar, { chart: restored, axis: 'y' }));
   assert.match(verticalToolbar, /标值字体<select/);
   assert.match(verticalToolbar, /<option value="mono" selected="">等宽<\/option>/);
-  assert.match(verticalToolbar, /标值字号<input[^>]+value="27"/);
+  assert.match(verticalToolbar, /标值字号<\/label><div class="font-size-input"><input[^>]+value="27"/);
   const horizontalToolbar = renderToStaticMarkup(createElement(AxisSelectionToolbar, { chart: restored, axis: 'x' }));
   assert.match(horizontalToolbar, /标签字体<select/);
   assert.match(horizontalToolbar, /<option value="fangsong" selected="">仿宋<\/option>/);
-  assert.match(horizontalToolbar, /标签字号<input[^>]+value="24"/);
+  assert.match(horizontalToolbar, /标签字号<\/label><div class="font-size-input"><input[^>]+value="24"/);
   for (const [toolbar, prefix] of [[horizontalToolbar, '标签'], [verticalToolbar, '标值']]) {
     for (const label of ['加粗', '斜体', '下划线']) {
       assert.match(toolbar, new RegExp(`<button[^>]*aria-pressed="true" aria-label="${prefix}${label}"`));
@@ -272,7 +272,7 @@ test('whole-axis formatting replaces only the matching category label overrides'
   };
   const toolbar = renderToStaticMarkup(createElement(AxisSelectionToolbar, { chart, axis: 'x' }));
   assert.match(toolbar, /标签字体<select><option value="" disabled="" selected="">混合<\/option>/);
-  assert.match(toolbar, /标签字号<input[^>]*placeholder="混合"/);
+  assert.match(toolbar, /标签字号<\/label><div class="font-size-input"><input[^>]*placeholder="混合"/);
   assert.match(toolbar, /aria-pressed="mixed" aria-label="标签加粗"/);
 
   const vertical = chartTools.setTickLabelStyle(chart, 'y', 'tickLabelFont', 'serif');
@@ -679,6 +679,34 @@ test('data label formatting persists per series and a chart-wide change replaces
   workspace.boards.find(board => board.id === workspace.activeId).chart = pie;
   const pieSvg = render(activeChart(storage.parseWorkspace(storage.serializeWorkspace(workspace))));
   assert.match(pieSvg, /fill="#315897" font-size="19"[^>]*Consolas[^>]*font-weight="400" font-style="italic" text-decoration="underline"[^>]*data-value-label=/);
+});
+
+test('individual data labels are selectable, retain formatting through table edits and inherit broader changes', () => {
+  const workspace = boards.initialWorkspace();
+  const base = activeChart(workspace);
+  const datum = { series: 0, index: 1 };
+  const selection = { kind: 'data-label', datum };
+  const styled = chartTools.setIndividualDataLabelStyle(base, datum, { font: 'mono', size: 19, italic: true });
+  workspace.boards.find(board => board.id === workspace.activeId).chart = styled;
+  const restored = activeChart(storage.parseWorkspace(storage.serializeWorkspace(workspace)));
+  for (const kind of ['line', 'bar', 'pie', 'pictograph']) {
+    const svg = renderToStaticMarkup(createElement(ChartDisplay, { document: { ...restored, kind }, tool: 'select', selection }));
+    const label = svg.match(/<text[^>]*data-canvas-object="data-label:0:1"[^>]*>/)?.[0] ?? '';
+    assert.match(label, /font-size="19"[^>]*Consolas[^>]*font-style="italic"/);
+    assert.match(label, /data-text-selected=""[^>]*role="button"/);
+    assert.doesNotMatch(svg.match(/<text[^>]*data-canvas-object="data-label:0:0"[^>]*>/)?.[0] ?? '', /Consolas/);
+  }
+
+  const removed = chartTools.removeCategory(restored, 0);
+  assert.deepEqual(removed.series[0].dataLabelStyles, { 0: { font: 'mono', size: 19, italic: true } });
+  const reordered = table.replaceTable(restored, { categories: [restored.categories[1], restored.categories[0]],
+    series: [{ ...restored.series[0], dataLabelStyles: undefined, values: [18, 12] }] });
+  assert.deepEqual(reordered.series[0].dataLabelStyles, removed.series[0].dataLabelStyles);
+  const seriesFormat = chartTools.setDataLabelStyle(restored, { size: 21 }, 0);
+  assert.deepEqual(seriesFormat.series[0].dataLabelStyles[1], { font: 'mono', italic: true });
+  const pieFormat = chartTools.setDataLabelStyle({ ...seriesFormat, kind: 'pie' }, { font: 'times' });
+  assert.equal(pieFormat.style.pie.labelFont, 'times');
+  assert.deepEqual(pieFormat.series[0].dataLabelStyles[1], { italic: true });
 });
 
 test('line and bar graphics show adaptive labels while point descriptions and tables show the original values', () => {

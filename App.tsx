@@ -10,7 +10,7 @@ import ChartDisplay from './components/ChartDisplay';
 import ChartKindPicker, { CHART_KIND_ICONS } from './components/ChartKindPicker';
 import ColumnIconField from './components/ColumnIconField';
 import ColorPicker from './components/ColorPicker';
-import DataLabelStyleControl from './components/DataLabelStyleControl';
+import DataLabelStyleControl, { DataLabelStyleFields } from './components/DataLabelStyleControl';
 import DataPanel from './components/DataPanel';
 import ExportControls from './components/ExportControls';
 import RandomChartControls from './components/RandomChartControls';
@@ -201,6 +201,7 @@ function App() {
   const mark = markIndex === undefined ? undefined : chart.marks[markIndex];
   const text = selection?.kind === 'text' ? selection.target : null;
   const datum = selection?.kind === 'data' ? selection.datum : null;
+  const dataLabel = selection?.kind === 'data-label' ? selection.datum : null;
   const axis = selection?.kind === 'axis' ? selection.axis : null;
   const activeText = text === 'xLabel' && (!chart.style.axes.x.showLabel || chart.style.axes.x.visible === false)
     || text === 'yLabel' && (!chart.style.axes.y.showLabel || chart.style.axes.y.visible === false)
@@ -208,6 +209,7 @@ function App() {
     || text !== null && isNote(text) && !chart.notes.some(note => note.id === text)
     || typeof text === 'number' && (text >= chart.categories.length || chart.hiddenCategoryLabels?.includes(text)) ? null : text;
   const activeDatum = datum && chart.series[datum.series]?.values[datum.index] !== undefined ? datum : null;
+  const activeDataLabel = dataLabel && chart.series[dataLabel.series]?.values[dataLabel.index] !== undefined ? dataLabel : null;
   const currentInk = mark?.color ?? ink;
   const currentWidth = mark?.width ?? (mark ? 3.5 : inkWidth);
   const currentOpacity = mark?.opacity ?? (mark ? 1 : inkOpacity);
@@ -218,10 +220,10 @@ function App() {
     : chart.style.legend === true || chart.style.legend === 'auto' && (pie || visibleSeries.length > 1);
   const legendSelected = showLegend && (pie && selection?.kind === 'pie-legend'
     || pictograph && selection?.kind === 'pictograph-legend');
-  const selectedObject = Boolean(mark || activeText !== null || activeDatum || axis || legendSelected);
+  const selectedObject = Boolean(mark || activeText !== null || activeDatum || activeDataLabel || axis || legendSelected);
   const showObjectToolbar = !dataView && (tool !== 'select' || toolbar || selectedObject);
   const axisToolbar = !!axis && tool !== 'add-data' && tool !== 'text';
-  const closeObjectToolbar = (axisToolbar || activeDatum && tool !== 'add-data' && tool !== 'text') ? () => choose(null) : undefined;
+  const closeObjectToolbar = (axisToolbar || (activeDatum || activeDataLabel) && tool !== 'add-data' && tool !== 'text') ? () => choose(null) : undefined;
   const yAxis = chart.style.axes.y;
   const needScale = yAxis.tickMode !== 'auto' || tool === 'line' || mark?.referenceValue !== undefined || yAxis.omitted;
   const plot = useMemo(() => getPlot(chart), [chart.style, chart.plotOffset, chart.categories, chart.textStyles]);
@@ -374,7 +376,7 @@ function App() {
     setSelection(next);
     setHighlight(null);
     setOccupiedDataPoint(false);
-    if (next?.kind === 'data') setSelectedSeries(next.datum.series);
+    if (next?.kind === 'data' || next?.kind === 'data-label') setSelectedSeries(next.datum.series);
     const nextAxis = axisForSelection(next);
     if (nextAxis) setAxisTab(nextAxis);
   }
@@ -837,6 +839,15 @@ function App() {
     }
     if (tool === 'text') return <TextToolbar target="note:0" style={newTextStyle}
       onChange={changes => setNewTextStyle(previous => ({ ...previous, ...changes }))} />;
+    if (activeDataLabel) {
+      const category = chart.categories[activeDataLabel.index] || `类别 ${activeDataLabel.index + 1}`;
+      const name = `数据标签 · ${category} · ${chart.series[activeDataLabel.series].name}`;
+      return <div key={`${id}:${chart.kind}:${activeDataLabel.series}:${activeDataLabel.index}`}
+        className="drawing-toolbar text-toolbar data-label-toolbar" role="group" aria-label="数据标签格式">
+        <span className="text-toolbar-name" title={name}>{name}</span>
+        <DataLabelStyleFields chart={chart} datum={activeDataLabel} onEdit={onEdit} />
+      </div>;
+    }
     if (activeDatum) return <Fragment key={`${id}:${chart.kind}:${activeDatum.series}:${activeDatum.index}`}>
       <DataSelectionToolbar chart={chart} datum={activeDatum} onEdit={onEdit}
         onClose={() => choose(null)} onRemoveSeries={deleteSeries} onHighlight={setHighlight} onOpenPieLabels={openPieLabelSettings} />

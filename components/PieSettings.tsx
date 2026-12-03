@@ -3,7 +3,8 @@ import { DEFAULT_PIE_STYLE, PIE_PALETTE_NAMES, PIE_PRESETS, pieStyle, TEXT_FONTS
 import type { ChartDocument, ChartEdit, PieStyle, TextFont } from '../types';
 import { movePie, resetPieLegend, togglePieLegendAttachment } from '../pieLayout';
 import ColorPicker from './ColorPicker';
-import TextEmphasisControls from './TextEmphasisControls';
+import { DataLabelStyleFields } from './DataLabelStyleControl';
+import FontSizeField from './FontSizeField';
 
 const TABS = { shape: '图形', labels: '标签', legend: '图例' } as const;
 export type PieSettingsTab = keyof typeof TABS;
@@ -34,7 +35,7 @@ export default function PieSettings({ chart, onEdit, onClose, tab, onSelectTab, 
     onEdit(current => ({ ...current, style: { ...current.style, pie: { ...current.style.pie, ...changes } } }));
   }
 
-  function sizes(label: string, key: 'labelFontSize' | 'legendFontSize' | 'legendRowGap' | 'legendMarkerSize' | 'legendMarkerGap', sizes: number[]) {
+  function sizes(label: string, key: 'legendRowGap' | 'legendMarkerSize' | 'legendMarkerGap', sizes: number[]) {
     return <Choice label={label} value={style[key]} options={[...new Set([...sizes, style[key]])].sort((a, b) => a - b).map(size => [size, `${size} px`])}
       onChange={value => update({ [key]: Number(value) })} />;
   }
@@ -97,24 +98,12 @@ export default function PieSettings({ chart, onEdit, onClose, tab, onSelectTab, 
           <div className="axis-checks"><label><input type="checkbox" checked={showLabels} onChange={onToggleLabels} />显示扇区标签</label></div>
           <Choice label="标签内容" value={style.labelMode} options={[["percent", '百分比'], ['value', '数值'], ['both', '数值与百分比']]}
             onChange={value => update({ labelMode: value as PieStyle['labelMode'] })} />
-          <div className="axis-row">
-            <Choice label="标签字体" value={style.labelFont} options={FONT_OPTIONS} onChange={value => update({ labelFont: value as TextFont })} />
-            {sizes('标签字号', 'labelFontSize', [10, 12, 14, 15, 16, 18, 20, 22])}
-          </div>
+          <DataLabelStyleFields chart={chart} onEdit={onEdit} />
           <div className="axis-row">
             <Choice label="标签位置" value={style.labelPlacement} options={[["middle", '扇区中间'], ['rim', '靠近外缘']]}
               onChange={value => update({ labelPlacement: value as PieStyle['labelPlacement'] })} />
             <Choice label="百分比精度" value={style.percentageDigits} options={[[0, '整数'], [1, '最多 1 位小数'], [2, '最多 2 位小数']]}
               onChange={value => update({ percentageDigits: Number(value) })} />
-          </div>
-          <div className="pie-color-setting">
-            <TextEmphasisControls style={{ bold: style.labelBold ?? true, italic: style.labelItalic, underline: style.labelUnderline }}
-              onChange={changes => update({ labelBold: changes.bold ?? style.labelBold,
-                labelItalic: changes.italic ?? style.labelItalic, labelUnderline: changes.underline ?? style.labelUnderline })} />
-            <div className="color-field"><span>标签颜色</span>
-              <ColorPicker label="扇区标签颜色" value={style.labelColor ?? '#ffffff'} mixed={!style.labelColor} onChange={color => update({ labelColor: color })} />
-            </div>
-            <button className="text-button" disabled={!style.labelColor} onClick={() => update({ labelColor: undefined })}>自动对比</button>
           </div>
         </>}
 
@@ -133,7 +122,8 @@ export default function PieSettings({ chart, onEdit, onClose, tab, onSelectTab, 
           </div>
           <div className="axis-row">
             <Choice label="图例字体" value={style.legendFont} options={FONT_OPTIONS} onChange={value => update({ legendFont: value as TextFont })} />
-            {sizes('图例字号', 'legendFontSize', [10, 12, 14, 16, 18, 20, 22])}
+            <FontSizeField label="图例字号" value={style.legendFontSize} fallback={DEFAULT_PIE_STYLE.legendFontSize}
+              min={10} max={22} onChange={legendFontSize => update({ legendFontSize })} />
             <div className="axis-color color-field"><span>字色</span>
               <ColorPicker label="图例文字颜色" value={style.legendColor} onChange={color => update({ legendColor: color })} />
             </div>

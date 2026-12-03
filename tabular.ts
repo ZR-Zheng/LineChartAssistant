@@ -165,19 +165,25 @@ function matchPrevious<T>(items: T[], name: (item: T) => string) {
 
 export function replaceTable(chart: ChartDocument, data: TableData): ChartDocument {
   const previousSeries = matchPrevious(chart.series, item => item.name);
+  const previousCategory = matchPrevious(chart.categories.map((_, index) => index), index => chart.categories[index]);
+  const previousCategories = data.categories.map(previousCategory);
   const series = data.series.map(item => {
     const previous = previousSeries(item.name);
-    return previous ? { ...previous, values: item.values } : item;
+    if (!previous) return item;
+    if (!previous.dataLabelStyles) return { ...previous, values: item.values };
+    const styles = previousCategories.flatMap((source, index) => {
+      const style = source === undefined ? undefined : previous.dataLabelStyles[source];
+      return style ? [[index, style]] : [];
+    });
+    return { ...previous, values: item.values, dataLabelStyles: styles.length ? Object.fromEntries(styles) : undefined };
   });
   const textStyles = { ...chart.textStyles };
   chart.categories.forEach((_, index) => delete textStyles[index]);
-  const previousCategory = matchPrevious(chart.categories.map((_, index) => index), index => chart.categories[index]);
   const previouslyHidden = new Set(chart.hiddenCategoryLabels);
   const hiddenCategoryLabels: number[] = [];
   const pieColors = chart.pieColors ? data.categories.map(() => null as string | null) : undefined;
   const pictographSymbols = chart.pictographSymbols ? data.categories.map<PictographSymbol | null>(() => null) : undefined;
-  data.categories.forEach((name, index) => {
-    const previous = previousCategory(name);
+  previousCategories.forEach((previous, index) => {
     if (previous === undefined) return;
     if (chart.textStyles[previous]) textStyles[index] = chart.textStyles[previous];
     if (previouslyHidden.has(previous)) hiddenCategoryLabels.push(index);

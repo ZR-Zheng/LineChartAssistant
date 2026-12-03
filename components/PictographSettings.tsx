@@ -7,6 +7,7 @@ import { DEFAULT_PICTOGRAPH_LEGEND, DEFAULT_PICTOGRAPH_SHAPE, PICTOGRAPH_LEGEND_
 import type { ChartDocument, ChartEdit, PictographStyle } from '../types';
 import ColorPicker from './ColorPicker';
 import DataLabelStyleControl from './DataLabelStyleControl';
+import FontSizeField from './FontSizeField';
 import PictographSymbolField from './PictographSymbolField';
 
 export type PictographSettingsTab = 'shape' | 'legend';
@@ -217,12 +218,8 @@ export default function PictographSettings({ chart, onEdit, onClose, onToggleLab
                 {Object.entries(TEXT_FONTS).map(([font, setting]) => <option key={font} value={font}>{setting.label}</option>)}
               </select>
             </label>
-            <label>字号
-              <select value={style.legendFontSize} onChange={event => update({ legendFontSize: Number(event.target.value) })}>
-                {[...new Set([12, 14, 16, 18, 20, 22, 24, style.legendFontSize])].sort((a, b) => a - b)
-                  .map(size => <option key={size} value={size}>{size} px</option>)}
-              </select>
-            </label>
+            <FontSizeField label="图例字号" value={style.legendFontSize} fallback={DEFAULT_PICTOGRAPH_LEGEND.legendFontSize}
+              min={12} max={24} onChange={legendFontSize => update({ legendFontSize })} />
             <div className="axis-color color-field"><span>颜色</span>
               <ColorPicker value={style.legendColor} label="图例文字颜色" onChange={legendColor => update({ legendColor })} />
             </div>

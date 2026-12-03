@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { arrowOffset } from '../alignment';
 import { clamp, dataLabelStyle, dataLabelTextAttributes, estimateTextWidth, formatValue, getSeriesStyle, TEXT_FONTS } from '../chart';
-import { pictographLayout, pictographSymbolAt, resizePictographTable, setPictographCategoryShare } from '../pictograph';
+import { pictographLayout, pictographSymbolAt, pictographValueLabelSize, resizePictographTable, setPictographCategoryShare } from '../pictograph';
 import type { ChartDocument, ChartEdit, DataHighlight, Datum, PictographStyle, Selection } from '../types';
 import PictographIcon from './PictographIcon';
-import type { CanvasObjectProps } from './canvasInteraction';
+import type { CanvasObjectProps, RenderDataLabel } from './canvasInteraction';
 
 function Symbol({ name, color, size, x, y, fraction = 1, vertical, outline, colored }: {
   name: PictographStyle['symbol']; color: string; size: number; x: number; y: number;
@@ -22,13 +22,14 @@ function Symbol({ name, color, size, x, y, fraction = 1, vertical, outline, colo
   );
 }
 
-export default function PictographGraphic({ chart, selection, highlight, editable, eraseData, onSelect, onEdit, onEditLegend, canvasObject, renderDatum, renderCategory }: {
+export default function PictographGraphic({ chart, selection, highlight, editable, eraseData, onSelect, onEdit, onEditLegend, canvasObject, renderDatum, renderCategory, renderDataLabel }: {
   chart: ChartDocument; selection: Selection | null; highlight?: DataHighlight | null; editable: boolean; eraseData: boolean;
   onSelect?: (selection: Selection | null) => void; onEdit?: ChartEdit;
   onEditLegend?: () => void;
   canvasObject: CanvasObjectProps;
   renderDatum: (datum: Datum, value: number | null, children: ReactNode) => ReactNode;
   renderCategory: (index: number, x: number, y: number, maxWidth: number, anchor: 'middle' | 'end', size: number, cellHeight?: number) => ReactNode;
+  renderDataLabel: RenderDataLabel;
 }) {
   const { style, series, seriesIndex, vertical, counts, capacity, span, overflow, negative, legend, plot, table, warningY } = pictographLayout(chart);
   const selected = selection?.kind === 'data' ? selection.datum : undefined;
@@ -36,8 +37,6 @@ export default function PictographGraphic({ chart, selection, highlight, editabl
   const colored = style.colorMode === 'color';
   const symbols = chart.categories.map((_, index) => pictographSymbolAt(chart, index));
   const showValues = getSeriesStyle(series, chart.style).showLabels;
-  const numberStyle = dataLabelStyle(chart.style, series);
-  const typography = dataLabelTextAttributes(numberStyle, 400);
   const { top, bottom, left, right, symbolLeft } = plot;
   const thickness = (vertical ? right - left : bottom - top) / chart.categories.length;
   const distance = vertical ? bottom - top : right - symbolLeft - 79;
@@ -45,8 +44,6 @@ export default function PictographGraphic({ chart, selection, highlight, editabl
   const size = Math.min(style.symbolSize, thickness * 0.72, (distance - (span - 1) * gap) / span);
   const step = size + gap;
   const categorySize = Math.min(16, Math.max(5, thickness / (vertical ? 2 : 1.65)));
-  const numberSize = numberStyle.size === undefined ? (vertical ? Math.min(14, categorySize) : categorySize)
-    : Math.min(numberStyle.size, Math.max(5, thickness * (vertical ? 1.25 : 0.76)));
   const numberWidth = vertical ? Math.max(1, thickness - 4) : 69;
   const categoryEvery = Math.ceil(chart.categories.length / (vertical ? 24 : 30));
   const frameColor = style.frameColor ?? '#bfc9d9';
@@ -76,6 +73,8 @@ export default function PictographGraphic({ chart, selection, highlight, editabl
         const filled = tooMany ? 0 : Math.floor(count);
         const fraction = tooMany ? 0 : count - filled;
         const datum = { series: seriesIndex, index };
+        const numberStyle = dataLabelStyle(chart.style, series, index);
+        const numberSize = pictographValueLabelSize(thickness, vertical, numberStyle.size);
         const active = selected?.series === seriesIndex && selected.index === index;
         const highlighted = highlight?.series === seriesIndex && (highlight.index === undefined || highlight.index === index);
         const hit = vertical ? { x: edge, y: top - 22, width: thickness, height: bottom - top + 22 }
@@ -113,13 +112,11 @@ export default function PictographGraphic({ chart, selection, highlight, editabl
                     fraction={cell < filled ? 1 : fraction} />
                 </g>
               ))}
-              {(tooMany || value < 0 || showValues && index % categoryEvery === 0) && (
-                <text x={vertical ? center : right - 6} y={numberY} textAnchor={vertical ? 'middle' : 'end'}
-                  fontSize={numberSize} {...typography} fill={numberStyle.color ?? '#485861'} data-custom-size="" data-value-label=""
-                  textLength={fitNumber ? numberWidth : undefined} lengthAdjust={fitNumber ? 'spacingAndGlyphs' : undefined}>
-                  {numberText}
-                </text>
-              )}
+              {(tooMany || value < 0 || showValues && (index % categoryEvery === 0 || series.dataLabelStyles?.[index])) && renderDataLabel(datum, numberText, {
+                x: vertical ? center : right - 6, y: numberY, textAnchor: vertical ? 'middle' : 'end', fontSize: numberSize,
+                ...dataLabelTextAttributes(numberStyle, 400), fill: numberStyle.color ?? '#485861',
+                textLength: fitNumber ? numberWidth : undefined, lengthAdjust: fitNumber ? 'spacingAndGlyphs' : undefined,
+              })}
             </>)}
             {categoryVisible && renderCategory(index, categoryX, categoryY, categoryWidth,
               vertical || style.frame ? 'middle' : 'end', categorySize, cellHeight)}

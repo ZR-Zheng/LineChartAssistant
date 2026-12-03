@@ -83,6 +83,8 @@ function validChart(value: unknown): value is SavedChart {
       && pictographSymbols.every(item => item === null || isPictographSymbol(item)))
     && Array.isArray(series) && series.length > 0 && series.every(item => object(item) && text(item.name) && color(item.color)
       && Array.isArray(item.values) && item.values.length === categories.length && item.values.every(v => v === null || number(v))
+      && (item.dataLabelStyles === undefined || object(item.dataLabelStyles) && Object.entries(item.dataLabelStyles)
+        .every(([key, style]) => /^(0|[1-9]\d*)$/.test(key) && Number(key) < categories.length && isDataLabelStyle(style)))
       && (item.style === undefined || object(item.style)
         && ['strokeWidth', 'dotSize', 'columnWidth'].every(key => item.style[key] === undefined || positive(item.style[key]))
         && ['dots', 'showLabels', 'roundedColumns'].every(key => item.style[key] === undefined || bool(item.style[key]))

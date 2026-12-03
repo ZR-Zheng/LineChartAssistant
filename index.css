@@ -220,6 +220,18 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .text-format-actions .text-weight[aria-pressed="true"] { color: var(--accent-dark); background: var(--accent-soft); }
 .text-format-actions .text-weight[aria-pressed="mixed"] { color: var(--accent-dark); border-color: var(--accent); border-style: dashed; }
 .text-format-actions { display: flex; align-items: center; gap: 2px; }
+.font-size-field { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.font-size-field label { white-space: nowrap; }
+.axis-settings .font-size-field { display: grid; align-self: start; gap: 6px; }
+.font-size-input { position: relative; width: 54px; }
+.font-size-field .font-size-input input[type="number"] { width: 100%; min-width: 0; padding-inline: 5px 19px; appearance: textfield; }
+.font-size-field input::-webkit-inner-spin-button, .font-size-field input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.font-size-buttons { position: absolute; inset-block: 1px; inset-inline-end: 1px; width: 17px;
+  display: grid; grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.font-size-buttons button { display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px;
+  color: var(--muted); background: transparent; }
+.font-size-buttons button:not(:disabled):hover { color: var(--accent-dark); background: var(--surface-hover); }
+.font-size-buttons button:focus-visible { outline-offset: -2px; }
 .data-label-style-menu {
   position: fixed; inset: auto; margin: 0; padding: 10px; width: min(302px, calc(100vw - 16px));
   max-height: calc(100dvh - 16px); overflow: auto; background: #fff;
@@ -230,7 +242,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .data-label-style-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .data-label-style-row > label { display: flex; align-items: center; }
 .data-label-style-row select { max-width: min(124px, 44vw); }
-.data-label-style-row input[type="number"] { width: 69px; }
+.data-label-toolbar .text-toolbar-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
 .text-toolbar .text-toolbar-close { margin-left: auto; }
 .color-field { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .color-picker { position: relative; flex: none; }
@@ -374,6 +386,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .canvas-text { cursor: text; }
 .canvas-text:hover { text-decoration: underline dotted #647ac8; text-underline-offset: 4px; }
 .canvas-text[data-text-selected] { text-decoration: underline dotted #647ac8; text-underline-offset: 4px; }
+[data-editable-data-label] { cursor: pointer; }
+[data-editable-data-label]:hover, [data-editable-data-label][data-text-selected] { outline: 1px dashed #647ac8; outline-offset: 2px; }
 .axis-label, .line-hit { cursor: move; }
 .line-handle, .axis-handle { fill: #fff; stroke: #4b6be4; stroke-width: 2; }
 .axis-handle { fill: #f1f4ff; stroke: #6279c8; }
@@ -525,7 +539,6 @@ body:has(.studio-drawer[open]) { overflow: hidden; }
 .axis-settings label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; }
 .axis-settings small { font-size: 12px; line-height: 1.45; }
 .pie-tabs { width: 100%; }
-.pie-color-setting { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .axis-settings input:not([type="range"], [type="checkbox"]), .axis-settings select {
   width: 100%; min-width: 0; min-height: 34px; padding: 4px 7px; border: 1px solid var(--border);
   border-radius: 7px; background: #fff; color: #202a43;

@@ -1,4 +1,4 @@
-import type { Axis, AxisArrowhead, AxisStyle, ChartDocument, ChartKind, ChartStyle, DataLabelStyle, Mark, NoteTarget, PieStyle, Point, Series, SeriesStyle,
+import type { Axis, AxisArrowhead, AxisStyle, ChartDocument, ChartKind, ChartStyle, DataLabelStyle, Datum, Mark, NoteTarget, PieStyle, Point, Series, SeriesStyle,
   Statistic, TextFont, TextNote, TextStyle, TextTarget } from './types';
 
 export const WIDTH = 920;
@@ -354,7 +354,14 @@ export function removeCategory(chart: ChartDocument, index: number): ChartDocume
     pieColors: chart.pieColors?.filter((_, i) => i !== index),
     pictographSymbols: chart.pictographSymbols?.filter((_, i) => i !== index),
     categories: chart.categories.filter((_, i) => i !== index),
-    series: chart.series.map(item => ({ ...item, values: item.values.filter((_, i) => i !== index) })),
+    series: chart.series.map(item => ({
+      ...item, values: item.values.filter((_, i) => i !== index),
+      ...(item.dataLabelStyles && { dataLabelStyles: Object.fromEntries(Object.entries(item.dataLabelStyles)
+        .flatMap(([key, style]) => {
+          const position = Number(key);
+          return position === index ? [] : [[position > index ? position - 1 : position, style]];
+        })) }),
+    })),
   };
 }
 
@@ -488,27 +495,71 @@ export function isDataLabelStyle(value: unknown): value is DataLabelStyle {
     && [bold, italic, underline].every(flag => flag === undefined || typeof flag === 'boolean');
 }
 
-export function dataLabelStyle(style: ChartStyle, series?: Series): DataLabelStyle {
-  return { ...style.dataLabel, ...series?.style?.dataLabel };
+export function dataLabelStyle(style: ChartStyle, series?: Series, index?: number): DataLabelStyle {
+  return { ...style.dataLabel, ...series?.style?.dataLabel, ...series?.dataLabelStyles?.[index] };
+}
+
+const PIE_LABEL_FIELDS = { font: 'labelFont', size: 'labelFontSize', color: 'labelColor', bold: 'labelBold',
+  italic: 'labelItalic', underline: 'labelUnderline' } as const satisfies Record<keyof DataLabelStyle, keyof PieStyle>;
+
+export function pieDataLabelStyle(style: PieStyle, override?: DataLabelStyle): DataLabelStyle {
+  return { font: style.labelFont, size: style.labelFontSize, color: style.labelColor, bold: style.labelBold,
+    italic: style.labelItalic, underline: style.labelUnderline, ...override };
+}
+
+function updateDataLabelProperties(style: DataLabelStyle | undefined, patch: DataLabelStyle): DataLabelStyle | undefined {
+  const entries = Object.entries({ ...style, ...patch }).filter(([, value]) => value !== undefined);
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
+function clearIndividualLabelProperties(series: Series, clear: DataLabelStyle): Series {
+  if (!series.dataLabelStyles) return series;
+  const remaining = Object.entries(series.dataLabelStyles).flatMap(([index, style]) => {
+    const updated = updateDataLabelProperties(style, clear);
+    return updated ? [[index, updated]] : [];
+  });
+  return { ...series, dataLabelStyles: remaining.length ? Object.fromEntries(remaining) : undefined };
+}
+
+export function setIndividualDataLabelStyle(chart: ChartDocument, datum: Datum, changes: DataLabelStyle): ChartDocument {
+  if (!chart.series[datum.series] || chart.categories[datum.index] === undefined) return chart;
+  const series = chart.series.map((item, index) => {
+    if (index !== datum.series) return item;
+    const dataLabelStyles = { ...item.dataLabelStyles };
+    const updated = updateDataLabelProperties(dataLabelStyles[datum.index], changes);
+    if (updated) dataLabelStyles[datum.index] = updated;
+    else delete dataLabelStyles[datum.index];
+    return { ...item, dataLabelStyles: Object.keys(dataLabelStyles).length ? dataLabelStyles : undefined };
+  });
+  return { ...chart, series };
 }
 
 export function setDataLabelStyle(chart: ChartDocument, changes: DataLabelStyle, seriesIndex?: number): ChartDocument {
-  function update(style: DataLabelStyle | undefined, patch: DataLabelStyle) {
-    const entries = Object.entries({ ...style, ...patch }).filter(([, value]) => value !== undefined);
-    return entries.length ? Object.fromEntries(entries) as DataLabelStyle : undefined;
+  const clearOverrides = Object.fromEntries(Object.keys(changes).map(key => [key, undefined]));
+  if (chart.kind === 'pie') {
+    const pie = { ...chart.style.pie };
+    for (const [key, value] of Object.entries(changes)) {
+      const field = PIE_LABEL_FIELDS[key as keyof DataLabelStyle];
+      if (value === undefined) delete pie[field];
+      else Object.assign(pie, { [field]: value });
+    }
+    return { ...chart, style: { ...chart.style, pie }, series: chart.series.map(item => clearIndividualLabelProperties(item, clearOverrides)) };
   }
 
   if (seriesIndex !== undefined) {
     if (!chart.series[seriesIndex]) return chart;
     const series = chart.series.map((item, index) => index === seriesIndex
-      ? { ...item, style: { ...item.style, dataLabel: update(item.style?.dataLabel, changes) } } : item);
+      ? { ...clearIndividualLabelProperties(item, clearOverrides),
+        style: { ...item.style, dataLabel: updateDataLabelProperties(item.style?.dataLabel, changes) } } : item);
     return { ...chart, series };
   }
 
-  const clearOverrides = Object.fromEntries(Object.keys(changes).map(key => [key, undefined]));
-  const series = chart.series.map(item => item.style?.dataLabel
-    ? { ...item, style: { ...item.style, dataLabel: update(item.style.dataLabel, clearOverrides) } } : item);
-  return { ...chart, series, style: { ...chart.style, dataLabel: update(chart.style.dataLabel, changes) } };
+  const series = chart.series.map(item => {
+    const updated = clearIndividualLabelProperties(item, clearOverrides);
+    return item.style?.dataLabel
+      ? { ...updated, style: { ...item.style, dataLabel: updateDataLabelProperties(item.style.dataLabel, clearOverrides) } } : updated;
+  });
+  return { ...chart, series, style: { ...chart.style, dataLabel: updateDataLabelProperties(chart.style.dataLabel, changes) } };
 }
 
 export function dataLabelTextAttributes(style: DataLabelStyle, defaultWeight = 650) {

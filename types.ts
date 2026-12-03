@@ -18,6 +18,7 @@ export type Selection =
   | { kind: 'mark'; index: number }
   | { kind: 'text'; target: TextTarget }
   | { kind: 'data'; datum: Datum }
+  | { kind: 'data-label'; datum: Datum }
   | { kind: 'pie-legend' }
   | { kind: 'pictograph-legend' }
   | { kind: 'axis'; axis: Axis | 'both' };
@@ -80,6 +81,7 @@ export interface Series {
   color: string;
   values: (number | null)[];
   style?: Partial<SeriesStyle>;
+  dataLabelStyles?: Partial<Record<number, DataLabelStyle>>;
 }
 
 export interface AxisStyle {

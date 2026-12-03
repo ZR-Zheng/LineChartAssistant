@@ -17,7 +17,7 @@ import StyledLine from './StyledLine';
 import PieGraphic from './PieGraphic';
 import PictographGraphic from './PictographGraphic';
 import PictographIcon from './PictographIcon';
-import type { CanvasObjectProps } from './canvasInteraction';
+import type { CanvasObjectProps, RenderDataLabel } from './canvasInteraction';
 import './canvasInteraction.css';
 
 type Scale = ReturnType<typeof getScale>;
@@ -326,7 +326,7 @@ function ChartDisplay({
   function startGesture(event: PointerEvent<SVGSVGElement>) {
     if (tool === 'preview' || !event.isPrimary || event.button !== 0 || gesture.current) return;
     const element = event.target as Element;
-    if (element.closest('foreignObject')) return;
+    if (element.closest('foreignObject') || tool === 'select' && element.closest('[data-editable-data-label]')) return;
     const target = element.closest<SVGElement>('[data-datum], [data-mark], [data-editable], [data-move-text], [data-note], [data-axis-end], [data-axis-target], [data-stat], [data-pie-legend], [data-pictograph-legend], [data-pictograph-table-resize], [data-pictograph-category-resize], [data-pie-move]');
     if (!target?.hasAttribute('data-pictograph-legend')) lastLegendClick.current = null;
     const movingText = target?.dataset.moveText as MovableText | undefined;
@@ -758,7 +758,7 @@ function ChartDisplay({
   const valueLabelTexts = useMemo(() => formatValueLabels(hasAxes ? visibleSeries.flatMap(series => {
     const { showLabels } = getSeriesStyle(series, style);
     return series.values.filter((value, index): value is number => value !== null && !scale.inBreak(value)
-      && (value > scale.limit ? columns : showLabels && index % valueEvery === 0));
+      && (value > scale.limit ? columns : showLabels && (index % valueEvery === 0 || !!series.dataLabelStyles?.[index])));
   }) : []), [hasAxes, visibleSeries, style, scale, columns, valueEvery]);
   const { x: xAxis, y: yAxis } = style.axes;
   const axisArrowhead = style.axisArrowhead ?? DEFAULT_AXIS_ARROWHEAD;
@@ -937,23 +937,39 @@ function ChartDisplay({
         className={editable || eraseData ? 'chart-datum' : undefined}
         role={editable ? 'button' : undefined} {...(editable ? canvasObject(`datum:${series}:${index}`) : {})}
         aria-label={editable ? description : undefined}
-        onFocus={editable ? () => onSelect({ kind: 'data', datum }) : undefined}
-        onKeyDown={editable ? event => handleDatumKey(event, series, index, value) : undefined}>
+        onFocus={editable ? event => { if (event.target === event.currentTarget) onSelect({ kind: 'data', datum }); } : undefined}
+        onKeyDown={editable ? event => { if (event.target === event.currentTarget) handleDatumKey(event, series, index, value); } : undefined}>
         <title>{description}</title>
         {children}
       </g>
     );
   }
 
-  const valueLabels: { key: string; x: number; y: number; text: string; size: number; offset: number; fill: string; halo: boolean;
+  const renderDataLabel: RenderDataLabel = (datum, text, props, children = text) => {
+    const editable = tool === 'select';
+    const selected = editable && selection?.kind === 'data-label'
+      && selection.datum.series === datum.series && selection.datum.index === datum.index;
+    const next = { kind: 'data-label', datum } as const;
+    return <text key={`${datum.series}:${datum.index}`} {...props} data-value-label="" data-custom-size=""
+      data-editable-data-label={editable ? '' : undefined} data-text-selected={selected ? '' : undefined}
+      data-editable={editable ? '' : undefined} role={editable ? 'button' : undefined}
+      pointerEvents={editable ? 'bounding-box' : 'none'}
+      aria-label={editable ? `设置数据标签：${chart.categories[datum.index]}，${chart.series[datum.series].name}，${text}` : undefined}
+      {...(editable ? canvasObject(`data-label:${datum.series}:${datum.index}`) : {})}
+      onFocus={editable ? () => onSelect(next) : undefined}
+      onClick={editable ? event => {
+        event.currentTarget.focus({ preventScroll: true });
+        onSelect(next);
+      } : undefined}
+      onKeyDown={editable ? event => { activateCanvasObject(event, next); } : undefined}>{children}</text>;
+  };
+
+  const valueLabels: { datum: Datum; x: number; y: number; text: string; size: number; offset: number; fill: string; halo: boolean; priority: boolean;
     typography: ReturnType<typeof dataLabelTextAttributes> }[] = [];
   const clippedLabels: { x: number; y: number; text: string; size: number }[] = [];
   const dataGraphics: ReactNode[] = !hasAxes ? [] : chart.series.map((series, seriesIndex) => {
     if (singleBar && seriesIndex !== (chart.barSeries ?? 0)) return null;
     const seriesStyle = getSeriesStyle(series, style);
-    const numberStyle = dataLabelStyle(style, series);
-    const labelSize = numberStyle.size ?? VALUE_FONT_SIZE;
-    const typography = dataLabelTextAttributes(numberStyle);
     const columnWidth = barWidth * seriesStyle.columnWidth;
     const columnIcon = columns ? seriesStyle.columnIcon : undefined;
     const symbolId = `${columnSymbolPrefix}-${seriesIndex}`;
@@ -979,6 +995,11 @@ function ChartDisplay({
         if (value === null || scale.inBreak(value)) return null;
         const clipped = value > scale.limit;
         if (clipped && chart.kind === 'line') return null;
+        const datum = { series: seriesIndex, index };
+        const customized = Boolean(series.dataLabelStyles?.[index]);
+        const numberStyle = dataLabelStyle(style, series, index);
+        const labelSize = numberStyle.size ?? VALUE_FONT_SIZE;
+        const typography = dataLabelTextAttributes(numberStyle);
         const center = categoryX(index, count, plot);
         const x = columns && !singleBar ? center - groupWidth / 2 + (seriesIndex + 0.5) * barWidth : center;
         const y = scale.y(Math.min(value, scale.limit));
@@ -994,9 +1015,9 @@ function ChartDisplay({
         const labelY = labelInside ? y - 7 : labelBelow ? y + labelSize + 3 : y - labelGap;
         const valueText = valueLabelTexts.get(value) ?? String(value);
         if (clipped) clippedLabels.push({ x, y: labelY, text: valueText, size: labelSize });
-        else if (seriesStyle.showLabels && index % valueEvery === 0) {
+        else if (seriesStyle.showLabels && (index % valueEvery === 0 || customized)) {
           valueLabels.push({
-            key: `${seriesIndex}:${index}`, x, y: labelY, text: valueText, size: labelSize, typography,
+            datum, x, y: labelY, text: valueText, size: labelSize, typography, priority: customized,
             offset: labelInside ? 0 : (labelBelow ? 1 : -1) * Math.max(20, labelSize + 6),
             fill: numberStyle.color ?? (columnIcon?.colorMode === 'color' || lightColor ? '#26334c' : labelInside && !columnIcon ? '#fff' : series.color),
             halo: !columns || Boolean(labelInside && columnIcon),
@@ -1012,8 +1033,8 @@ function ChartDisplay({
             className={activeDatum ? 'chart-datum' : undefined}
             role={editable ? 'button' : undefined} {...(editable ? canvasObject(`datum:${seriesIndex}:${index}`) : {})}
             aria-label={description}
-            onFocus={editable ? () => onSelect({ kind: 'data', datum: { series: seriesIndex, index } }) : undefined}
-            onKeyDown={editable ? event => handleDatumKey(event, seriesIndex, index, value) : undefined}>
+            onFocus={editable ? event => { if (event.target === event.currentTarget) onSelect({ kind: 'data', datum }); } : undefined}
+            onKeyDown={editable ? event => { if (event.target === event.currentTarget) handleDatumKey(event, seriesIndex, index, value); } : undefined}>
             {description && <title>{description}</title>}
             {columns ? (
               <>
@@ -1049,9 +1070,7 @@ function ChartDisplay({
             {clipped && <g data-clipped-value={value} pointerEvents="none">
               <path d={`M ${x - Math.min(6, columnWidth / 2)} ${y + 4} L ${x} ${y - 3} L ${x + Math.min(6, columnWidth / 2)} ${y + 4}`}
                 fill="#fff" stroke="#84591d" strokeWidth="1.5" strokeLinejoin="round" />
-              <text x={x} y={labelY} textAnchor="middle" fontSize={labelSize} {...typography} data-custom-size="" fill={numberStyle.color ?? '#77511d'}>
-                {valueText}
-              </text>
+              {renderDataLabel(datum, valueText, { x, y: labelY, textAnchor: 'middle', fontSize: labelSize, ...typography, fill: numberStyle.color ?? '#77511d' })}
             </g>}
             {clipped && !columnBands.length && activeDatum && <rect x={x - barWidth / 2} y={y - 7} width={barWidth}
               height={14} fill="transparent" data-editor-only="" />}
@@ -1066,7 +1085,7 @@ function ChartDisplay({
     </g>
     );
   });
-  const placedValues = placeValueLabels(valueLabels, clippedLabels, WIDTH, plot.bottom + 5);
+  const placedValues = placeValueLabels(valueLabels.sort((a, b) => Number(b.priority) - Number(a.priority)), clippedLabels, WIDTH, plot.bottom + 5);
 
   const [xTickFrom, xTickTo] = tickOffsets(xAxis);
   const [yTickFrom, yTickTo] = tickOffsets(yAxis);
@@ -1114,10 +1133,10 @@ function ChartDisplay({
       {style.showTitle !== false && chartText('title', pieChart?.center.x ?? (hasAxes ? (plot.left + plot.right) / 2 : WIDTH / 2), 63,
         '图表标题', { width: 440, max: 27 })}
       {pieChart && <PieGraphic chart={chart} layout={pieChart} selection={selection} highlight={highlight} editable={tool === 'select'} onEdit={onEdit} onSelect={onSelect}
-        canvasObject={canvasObject} onEditObject={onEditObject} renderDatum={datumNode} />}
+        canvasObject={canvasObject} onEditObject={onEditObject} renderDatum={datumNode} renderDataLabel={renderDataLabel} />}
       {pictograph && <PictographGraphic chart={chart} selection={selection} highlight={highlight}
         editable={tool === 'select'} eraseData={eraseData} onSelect={onSelect} onEdit={onEdit}
-        canvasObject={canvasObject} onEditLegend={onEditPictographLegend} renderDatum={datumNode}
+        canvasObject={canvasObject} onEditLegend={onEditPictographLegend} renderDatum={datumNode} renderDataLabel={renderDataLabel}
         renderCategory={(index, x, y, maxWidth, anchor, autoSize, cellHeight) => (
           chartText(index, x, y, '类别', { maxWidth, anchor, autoSize, cellHeight })
         )} />}
@@ -1172,11 +1191,10 @@ function ChartDisplay({
       })}
       {chart.kind === 'line' && dataGraphics}
       {placedValues.length > 0 && <g pointerEvents="none">
-        {placedValues.map(({ key, x, y, text, fill, halo, size, typography }) => (
-          <text key={key} x={x} y={y} textAnchor="middle" fontSize={size} {...typography} data-custom-size=""
-            data-value-label="" fill={fill} stroke={halo ? '#fff' : undefined} strokeWidth={halo ? 3 : undefined}
-            paintOrder="stroke" strokeLinejoin="round">{text}</text>
-        ))}
+        {placedValues.map(({ datum, x, y, text, fill, halo, size, typography }) => renderDataLabel(datum, text, {
+          x, y, textAnchor: 'middle', fontSize: size, ...typography, fill, stroke: halo ? '#fff' : undefined,
+          strokeWidth: halo ? 3 : undefined, paintOrder: 'stroke', strokeLinejoin: 'round',
+        }))}
       </g>}
       {legend.length > 0 && (
         <g aria-label="图例">

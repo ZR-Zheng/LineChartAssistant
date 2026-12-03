@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
-import { clamp, dataLabelTextAttributes, estimateTextWidth, formatShare, formatValue, HEIGHT, isLightColor, pieColor, TEXT_FONTS, WIDTH } from '../chart';
+import { clamp, dataLabelTextAttributes, estimateTextWidth, formatShare, formatValue, HEIGHT, isLightColor, pieColor, pieDataLabelStyle, TEXT_FONTS, WIDTH } from '../chart';
 import { arrowOffset } from '../alignment';
 import { movePie, pieLayout, resetPieLegend } from '../pieLayout';
 import type { ChartDocument, ChartEdit, DataHighlight, Datum, Point, Selection } from '../types';
-import type { CanvasObjectProps } from './canvasInteraction';
+import type { CanvasObjectProps, RenderDataLabel } from './canvasInteraction';
 
 const TURN = Math.PI * 2;
 
@@ -61,15 +61,15 @@ interface Props {
   onEditObject?: (selection: Selection, trigger: SVGElement) => void;
   canvasObject: CanvasObjectProps;
   renderDatum: (datum: Datum, value: number, children: ReactNode, share?: string) => ReactNode;
+  renderDataLabel: RenderDataLabel;
 }
 
-export default function PieGraphic({ chart, layout, selection, highlight, editable, onEdit, onSelect, onEditObject, canvasObject, renderDatum }: Props) {
+export default function PieGraphic({ chart, layout, selection, highlight, editable, onEdit, onSelect, onEditObject, canvasObject, renderDatum, renderDataLabel }: Props) {
   const { style, slices, center, showLabels, showLegend, legend } = layout;
   const seriesIndex = chart.pieSeries ?? 0;
   if (!slices.length) return null;
 
-  const { radius, startAngle, holeRatio, clockwise, labelFontSize, labelMode, legendFontSize, legendMarkerSize } = style;
-  const typography = dataLabelTextAttributes({ font: style.labelFont, bold: style.labelBold, italic: style.labelItalic, underline: style.labelUnderline });
+  const { radius, startAngle, holeRatio, clockwise, labelMode, legendFontSize, legendMarkerSize } = style;
   const inner = radius * holeRatio;
   const rotation = startAngle / 180 * Math.PI;
   const at = (theta: number, distance: number) => {
@@ -85,6 +85,9 @@ export default function PieGraphic({ chart, layout, selection, highlight, editab
       {slices.map(({ index, start, end, share, value }) => {
         if (end <= start) return null;
         const color = pieColor(chart, index);
+        const datum = { series: seriesIndex, index };
+        const numberStyle = pieDataLabelStyle(style, chart.series[seriesIndex].dataLabelStyles?.[index]);
+        const labelFontSize = numberStyle.size ?? style.labelFontSize;
         const percentage = formatShare(share, style.percentageDigits);
         const arc = sectorPath(center, radius, inner, start, end, clockwise, at);
         const selected = selection?.kind === 'data' && selection.datum.index === index && selection.datum.series === seriesIndex;
@@ -102,15 +105,15 @@ export default function PieGraphic({ chart, layout, selection, highlight, editab
         const distance = end - start >= TURN - 1e-12 && !inner ? 0
           : labelDistance(direction, (end - start) / 2, preferred, radius - padding, inner ? inner + padding : 0, width, lineHeight * (both ? 2 : 1));
         const spot = distance === null ? null : at(middle, distance);
-        return renderDatum({ series: seriesIndex, index }, value, <>
+        return renderDatum(datum, value, <>
           <path d={arc} fill={color} fillRule="evenodd" stroke={style.separatorColor} strokeWidth={style.separatorWidth} data-sector="" />
           {selected && <path d={arc} fill="none" stroke="#243869" strokeWidth="3" pointerEvents="none" data-editor-only="" />}
           {highlighted && <path d={arc} fill="none" stroke="#506fe7" strokeWidth="5" pointerEvents="none" data-editor-only="" data-value-highlight="" />}
-          {showLabels && spot && <text x={spot.x} y={spot.y - (both ? lineHeight / 2 : 0)}
-            textAnchor="middle" dominantBaseline="central" pointerEvents="none" fill={style.labelColor ?? (isLightColor(color) ? '#26334c' : '#fff')}
-            fontSize={labelFontSize} {...typography} data-custom-size="" data-value-label="">
-            {firstLine}{both && <tspan x={spot.x} dy={lineHeight}>{number}</tspan>}
-          </text>}
+          {showLabels && spot && renderDataLabel(datum, both ? `${firstLine}，${number}` : firstLine, {
+            x: spot.x, y: spot.y - (both ? lineHeight / 2 : 0), textAnchor: 'middle', dominantBaseline: 'central',
+            fill: numberStyle.color ?? (isLightColor(color) ? '#26334c' : '#fff'), fontSize: labelFontSize,
+            ...dataLabelTextAttributes(numberStyle),
+          }, <>{firstLine}{both && <tspan x={spot.x} dy={lineHeight}>{number}</tspan>}</>)}
         </>, percentage);
       })}
       {editable && <g data-pie-move="" data-editor-only="" transform={`translate(${center.x} ${center.y})`}

@@ -2,6 +2,11 @@ import { clamp, estimateTextWidth, HEIGHT, shorten, TEXT_FONTS, WIDTH } from './
 import { isPictographSymbol } from './pictographSymbols';
 import type { ChartDocument, PictographStyle, Point } from './types';
 
+export function pictographValueLabelSize(thickness: number, vertical: boolean, size?: number) {
+  if (size !== undefined) return Math.min(size, Math.max(5, thickness * (vertical ? 1.25 : 0.76)));
+  return Math.min(vertical ? 14 : 16, Math.max(5, thickness / (vertical ? 2 : 1.65)));
+}
+
 export const DEFAULT_PICTOGRAPH_SHAPE = {
   symbol: 'circle', symbolMode: 'shared', colorMode: 'color', outline: false, frame: false, frameColor: undefined,
   direction: 'horizontal', symbolSize: 26, symbolGap: 5, guides: true,

@@ -1,7 +1,7 @@
 import { Bold, Italic, RotateCcw, SlidersHorizontal, Tags, Trash2, Underline, X } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { categoryLabelStyles, clamp, DEFAULT_GROUP_WIDTH, DEFAULT_TICK_LABEL, getSeriesStyle, movePlot, parseValue, pieColor,
-  removeCategory, setChartValue, setTickLabelStyle, shorten, TEXT_FONTS, TEXT_SIZE, TICK_LABEL_TEXT_KEYS } from '../chart';
+  removeCategory, setChartValue, setTickLabelStyle, shorten, TEXT_FONTS, TICK_LABEL_TEXT_KEYS } from '../chart';
 import { DEFAULT_PICTOGRAPH_STYLE, pictographSymbolAt } from '../pictograph';
 import type { PictographSymbol } from '../pictographSymbols';
 import type { Axis, AxisStyle, ChartDocument, ChartEdit, DataHighlight, Datum, PictographStyle, SeriesStyle, TextStyle } from '../types';
@@ -9,6 +9,7 @@ import PictographSymbolField from './PictographSymbolField';
 import ColorPicker from './ColorPicker';
 import ColumnIconField from './ColumnIconField';
 import DataLabelStyleControl from './DataLabelStyleControl';
+import FontSizeField from './FontSizeField';
 import './selectionToolbar.css';
 
 interface Props {
@@ -343,10 +344,8 @@ export function AxisSelectionToolbar({ chart, axis, onEdit, onSettings }: Omit<P
             {Object.entries(TEXT_FONTS).map(([value, font]) => <option key={value} value={value}>{font.label}</option>)}
           </select>
         </label>
-        <NumberField label={`${values}字号`} value={mixedSize ? undefined : style.tickLabelSize}
-          placeholder={mixedSize ? '混合' : `默认 ${DEFAULT_TICK_LABEL.size}`}
-          normalize={value => clamp(Math.round(value), TEXT_SIZE.min, TEXT_SIZE.max)}
-          onChange={value => updateLabel('tickLabelSize', value ?? undefined)} />
+        <FontSizeField label={`${values}字号`} value={style.tickLabelSize} fallback={DEFAULT_TICK_LABEL.size} mixed={mixedSize}
+          onChange={value => updateLabel('tickLabelSize', value)} onAutomatic={() => updateLabel('tickLabelSize', undefined)} />
         <div className="text-format-actions" role="group" aria-label={`${values}文字样式`}>
           {([
             ['tickLabelBold', '加粗', Bold],

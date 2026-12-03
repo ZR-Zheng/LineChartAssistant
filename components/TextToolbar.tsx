@@ -1,8 +1,9 @@
 import { Trash2, X } from 'lucide-react';
-import { AXIS_TITLE_PLACEMENTS, clamp, isNote, TEXT_FONTS, TEXT_SIZE } from '../chart';
+import { AXIS_TITLE_PLACEMENTS, isNote, TEXT_FONTS } from '../chart';
 import type { Axis, TextFont, TextStyle, TextTarget, TitlePlacement } from '../types';
 import ColorPicker from './ColorPicker';
 import TextEmphasisControls from './TextEmphasisControls';
+import FontSizeField from './FontSizeField';
 
 interface Props {
   target: TextTarget;
@@ -21,27 +22,14 @@ function TextToolbar({ target, style, onChange, onClose, onDelete, onDeleteCateg
   }[target];
   const removeLabel = isNote(target) ? '删除文字标注' : `隐藏${name}`;
   return (
-    <div className="drawing-toolbar text-toolbar" role="group" aria-label="文字格式">
+    <div key={target} className="drawing-toolbar text-toolbar" role="group" aria-label="文字格式">
       <span className="text-toolbar-name">{name}</span>
       <label>字体
         <select value={style.font} onChange={event => onChange({ font: event.target.value as TextFont })}>
           {Object.entries(TEXT_FONTS).map(([value, font]) => <option key={value} value={value}>{font.label}</option>)}
         </select>
       </label>
-      <label>字号
-        <input key={`${target}:${style.size}`} type="number" {...TEXT_SIZE} defaultValue={style.size}
-          onBlur={event => {
-            const input = event.currentTarget;
-            const value = input.valueAsNumber;
-            const size = Number.isFinite(value) ? clamp(Math.round(value), TEXT_SIZE.min, TEXT_SIZE.max) : style.size;
-            input.value = String(size);
-            if (size !== style.size) onChange({ size });
-          }}
-          onKeyDown={event => {
-            if (event.key === 'Escape') event.currentTarget.value = String(style.size);
-            if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur();
-          }} />
-      </label>
+      <FontSizeField value={style.size} fallback={style.size} onChange={size => onChange({ size })} />
       <div className="color-field"><span>颜色</span>
         <ColorPicker label="文字颜色" value={style.color} onChange={color => onChange({ color })} />
       </div>
